@@ -10,7 +10,7 @@ Built with C++23 and Clang, using a CMake cross-platform build system, clang-for
 
 This project implements a complete emulator for the DLW-1 CPU microarchitecture. The emulator supports configurable memory banks, multiple addressing modes (register, immediate, relative), and provides detailed instruction-level execution logging. It includes a sample countdown program that demonstrates the CPU's instruction set architecture.
 
-For complete hardware, ISA, and assembly specifications, see [DLW-1.pdf](./DLW-1.pdf).
+For complete hardware and ISA specifications, see [DLW-1.pdf](./DLW-1.pdf).
 
 ## Setup
 
