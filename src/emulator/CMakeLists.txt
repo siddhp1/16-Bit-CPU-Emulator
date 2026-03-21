@@ -1,15 +1,15 @@
-# Core DLW-1 emulator library
-add_library(dlw1_emulator STATIC config.cpp cpu.cpp emulator.cpp instruction.cpp memory.cpp)
+# Core emulator library
+add_library(emulator_core STATIC config.cpp cpu.cpp emulator.cpp instruction.cpp memory.cpp)
 
-target_include_directories(dlw1_emulator PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+target_include_directories(emulator_core PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
 												$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>)
 
-target_link_libraries(dlw1_emulator PRIVATE logger)
+target_link_libraries(emulator_core PRIVATE logger)
 
 # Emulator executable
 add_executable(emulator main.cpp)
 
-target_link_libraries(emulator PRIVATE dlw1_emulator logger cxxopts)
+target_link_libraries(emulator PRIVATE emulator_core logger cxxopts)
 
 target_compile_definitions(emulator PRIVATE PROJECT_VERSION="${PROJECT_VERSION}" APP_NAME="emulator")
 

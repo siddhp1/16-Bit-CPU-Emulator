@@ -1,26 +1,29 @@
-# CPU Microarchitecture Emulator
+# 16-Bit CPU Emulator
 
-<p align="center"><img width="600" alt="Thumbnail Image of DLW1" src="./DLW-1.png"></p>
+![16-bit CPU Emulator](./16-bit-cpu-emulator.svg)
 
-Emulator for the original design DLW-1 CPU microarchitecture.
+Emulator for a custom-designed 16-bit CPU.
 
 Built with C++23 and Clang, using a CMake cross-platform build system, clang-format for code formatting, and clang-tidy for static analysis and linting. Utilizes GTest for unit testing, cxxopts for the CLI, and spdlog for logging.
 
 ## About
 
-This project implements a complete emulator for the DLW-1 CPU microarchitecture. The emulator supports configurable memory banks, multiple addressing modes (register, immediate, relative), and provides detailed instruction-level execution logging. It includes a sample countdown program that demonstrates the CPU's instruction set architecture.
+This project implements a complete emulator for a custom-designed 16-bit CPU. The emulator supports configurable memory banks, multiple addressing modes (register, immediate, relative), and provides detailed instruction-level execution logging. It includes a sample countdown program that demonstrates the CPU's instruction set architecture.
 
-For complete hardware and ISA specifications, see [DLW-1.pdf](./DLW-1.pdf).
+For complete hardware and ISA specifications, see [Specification.pdf](./Specification.pdf).
 
 ## Setup
 
 ### Prerequisites
+
 **Windows:**
+
 - Visual Studio 2022 with Clang 17+
 - CMake 3.21 or higher
 - Git
 
 **Unix-like (Linux/macOS):**
+
 - Clang 17+
 - CMake 3.21 or higher
 - Git
@@ -31,33 +34,36 @@ For complete hardware and ISA specifications, see [DLW-1.pdf](./DLW-1.pdf).
 1. **Clone the repository:**
 
     ```bash
-    git clone https://github.com/siddhp1/DLW-1
-    cd DLW-1
+    git clone https://github.com/siddhp1/16-Bit-CPU-Emulator.git
+    cd 16-Bit-CPU-Emulator
     ```
 
 2. **Configure and build using CMake presets:**
 
     **Windows:**
+
     ```bash
     cmake --preset windows-clang-release
     cmake --build --preset windows-clang-release
     ```
 
     **Unix-like (Linux/macOS):**
+
     ```bash
     cmake --preset unixlike-clang-release
     cmake --build --preset unixlike-clang-release
-    ``` 
+    ```
 
 ## Usage
 
-Run the DLW-1 Emulator with the following command:
+Run the emulator with the following command:
 
 ```bash
 emulator [OPTIONS]
 ```
 
 Options:
+
 ```text
   -f, --file [PATH]                         Set program file path
   -b, --banks [NUMBER OF BANKS]             Configure number of memory banks (default: 1, range: 1-255)
