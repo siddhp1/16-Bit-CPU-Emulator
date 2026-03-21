@@ -1,2 +1,2 @@
-add_subdirectory(dlw1_emulator)
+add_subdirectory(emulator)
 add_subdirectory(logger)

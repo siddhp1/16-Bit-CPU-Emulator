@@ -1,4 +1,4 @@
-#include "dlw1_emulator/memory.hpp"
+#include "emulator/memory.hpp"
 
 #include "gtest/gtest.h"
 

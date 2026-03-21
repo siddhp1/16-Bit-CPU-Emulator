@@ -7,8 +7,8 @@
 #include <string_view>
 
 #include "cxxopts.hpp"
-#include "dlw1_emulator/config.hpp"
-#include "dlw1_emulator/emulator.hpp"
+#include "emulator/config.hpp"
+#include "emulator/emulator.hpp"
 #include "logger/logger.hpp"
 #include "spdlog/common.h"
 
@@ -37,7 +37,8 @@
 // NOLINTNEXTLINE(bugprone-exception-escape)
 int main(int argc, char* argv[]) {
   try {
-    cxxopts::Options options("DLW-1", "DLW-1 CPU Microarchitecture Emulator");
+    cxxopts::Options options("16-Bit CPU Emulator",
+                             "Emulator for a custom-designed 16-bit CPU");
     options.add_options()("f,file", "Path to the program file to execute",
                           cxxopts::value<std::string>())(
         "b,banks",
@@ -114,7 +115,7 @@ int main(int argc, char* argv[]) {
 
     config.Validate();
 
-    LOG_INFO("DLW-1 CPU Emulator Starting");
+    LOG_INFO("16-bit CPU emulator starting");
     LOG_INFO("Program file: {}", config.program_file_path);
     LOG_INFO("Memory banks: {}", config.num_banks);
     LOG_INFO("Console log level: {}",
@@ -131,7 +132,7 @@ int main(int argc, char* argv[]) {
     emulator.Run();
     LOG_INFO("Emulator execution completed successfully");
 
-    LOG_INFO("DLW-1 CPU Emulator Finished");
+    LOG_INFO("16-bit CPU emulator finished");
     return EXIT_SUCCESS;
   } catch (const std::exception& e) {
     const char* msg = "Error occurred";

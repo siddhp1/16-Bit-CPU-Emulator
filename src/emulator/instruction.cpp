@@ -1,4 +1,4 @@
-#include "dlw1_emulator/instruction.hpp"
+#include "emulator/instruction.hpp"
 
 #include <algorithm>
 #include <bitset>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "dlw1_emulator/cpu.hpp"
+#include "emulator/cpu.hpp"
 
 std::ostream& operator<<(std::ostream& os, const AddressingMode& mode) {
   switch (mode) {
