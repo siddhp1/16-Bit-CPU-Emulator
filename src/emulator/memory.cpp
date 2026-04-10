@@ -2,42 +2,55 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <iomanip>
 #include <iostream>
 #include <string>
 
-uint8_t Memory::GetCurrentBank() const noexcept { return curr_bank; }
+#include "emulator/helpers.hpp"
 
-uint8_t Memory::GetNumBanks() const noexcept { return num_banks; }
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-constant-array-index,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-uint8_t Memory::ReadByte(const uint8_t addr) const noexcept {
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-  return banks[curr_bank][addr];
+uint8_t Memory::ReadByte(const uint16_t addr) const noexcept {
+  return memory[addr];
 }
 
-void Memory::SetCurrentBank(const uint8_t bank) noexcept { curr_bank = bank; }
-
-void Memory::WriteByte(const uint8_t addr, const uint8_t val) noexcept {
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-  banks[curr_bank][addr] = val;
+uint16_t Memory::ReadWord(const uint16_t addr) const noexcept {
+  // NOLINTNEXTLINE(hicpp-signed-bitwise)
+  return memory[addr] | memory[addr + 1U] << 8U;
 }
 
+void Memory::WriteByte(const uint16_t addr, const uint8_t val) noexcept {
+  memory[addr] = val;
+}
+
+void Memory::WriteWord(const uint16_t addr, const uint16_t val) noexcept {
+  memory[addr] = val & 0xFFU;
+  // NOLINTNEXTLINE(hicpp-signed-bitwise)
+  memory[addr + 1] = val >> 8U & 0xFFU;
+}
+
+// NOLINTEND(cppcoreguidelines-pro-bounds-constant-array-index,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+// Outputs memory in 256-byte blocks
 std::ostream& operator<<(std::ostream& os, const Memory& mem) {
   const std::size_t matrix_rows = 16;
   const std::size_t matrix_cols = 16;
   const std::size_t total_width = (matrix_cols * 3) + 1;
+  const std::size_t blocks = 256;
+  const std::size_t block_size = 256;
 
-  for (std::size_t bank = 0; bank < mem.GetNumBanks(); ++bank) {
-    // Top border with bank number centered
-    const std::string bank_header = " Bank " + std::to_string(bank) + " ";
+  for (std::size_t block = 0; block < blocks; ++block) {
+    // Top border with block number centered
+    const std::string block_header =
+        " Addresses " + std::to_string(block * block_size) + " - " +
+        std::to_string((block * block_size) + block_size - 1) + " ";
     std::string border_line = "+";
-    const std::size_t dashes_total = (total_width > bank_header.size())
-                                         ? total_width - bank_header.size()
+    const std::size_t dashes_total = (total_width > block_header.size())
+                                         ? total_width - block_header.size()
                                          : 0;
     const std::size_t left_dashes = dashes_total / 2;
     const std::size_t right_dashes = dashes_total - left_dashes;
     border_line.append(std::string(left_dashes, '-'));
-    border_line.append(bank_header);
+    border_line.append(block_header);
     border_line.append(std::string(right_dashes, '-'));
     border_line.append("+\n");
     os << border_line;
@@ -47,8 +60,9 @@ std::ostream& operator<<(std::ostream& os, const Memory& mem) {
       for (std::size_t col = 0; col < matrix_cols; ++col) {
         auto addr = static_cast<uint8_t>((row * matrix_cols) + col);
         // NOLINTBEGIN(cppcoreguidelines-pro-bounds-constant-array-index)
-        os << std::setw(2) << std::setfill('0') << std::uppercase << std::hex
-           << static_cast<int>(mem.banks[bank][addr]);
+        insert_hex(os,
+                   static_cast<int>(mem.memory[(block * block_size) + addr]), 2,
+                   false);
         // NOLINTEND(cppcoreguidelines-pro-bounds-constant-array-index)
         if (col < matrix_cols - 1) {
           os << " ";
@@ -64,8 +78,8 @@ std::ostream& operator<<(std::ostream& os, const Memory& mem) {
     }
     os << "+\n";
 
-    // Spacing for following banks
-    if (bank < mem.GetNumBanks() - 1) {
+    // Spacing for following blocks
+    if (block < blocks - 1) {
       os << "\n";
     }
   }
