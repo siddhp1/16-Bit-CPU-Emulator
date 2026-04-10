@@ -23,30 +23,20 @@ void Emulator::LoadProgram() {
   }
 
   try {
-    uint8_t addr = 0;
+    uint16_t addr = 0;
     std::size_t bytes_read = 0;
-    uint8_t bank = 0;
-    memory.SetCurrentBank(bank);
 
     uint8_t byte = 0;
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     while (program_file.read(reinterpret_cast<char*>(&byte), 1)) {
+      if (addr == MEM_SIZE - 1) {
+        throw std::runtime_error(
+            "Program too large: exceeds available memory banks");
+      }
+
       memory.WriteByte(addr++, byte);
       bytes_read++;
-
-      // When we reach the end of a bank, move to the next bank
-      if (addr == 0) {  // Overflow to 0 after 255
-        bank++;
-        if (bank >= memory.GetNumBanks()) {
-          throw std::runtime_error(
-              "Program too large: exceeds available memory banks");
-        }
-        memory.SetCurrentBank(bank);
-      }
     }
-
-    // Reset to bank 0 after loading
-    memory.SetCurrentBank(0);
 
     if (program_file.bad()) {
       throw std::runtime_error("Error occured while reading program file");

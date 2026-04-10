@@ -3,45 +3,75 @@
 #include <algorithm>
 #include <bitset>
 #include <cstddef>
-#include <iomanip>
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
-#include "emulator/cpu.hpp"
-
-std::ostream& operator<<(std::ostream& os, const AddressingMode& mode) {
-  switch (mode) {
-    case AddressingMode::REGISTER:
-      return os << "REGISTER";
-    case AddressingMode::IMMEDIATE:
-      return os << "IMMEDIATE";
-    case AddressingMode::RELATIVE:
-      return os << "RELATIVE";
-    default:
-      return os << "NONE";
-  }
-}
+#include "emulator/helpers.hpp"
 
 std::ostream& operator<<(std::ostream& os, const Opcode& opcode) {
   switch (opcode) {
-    case Opcode::ADD:
-      return os << "ADD";
-    case Opcode::SUB:
-      return os << "SUB";
-    case Opcode::LOAD:
+    case Opcode::R_TYPE:
+      return os << "REGISTER";
+    case Opcode::I_TYPE:
+      return os << "IMMEDIATE";
+    case Opcode::L_TYPE:
       return os << "LOAD";
-    case Opcode::STORE:
+    case Opcode::S_TYPE:
       return os << "STORE";
-    case Opcode::JUMP:
-      return os << "JUMP";
-    case Opcode::JUMPZ:
-      return os << "JUMPZ";
-    case Opcode::JUMPNZ:
-      return os << "JUMPNZ";
-    case Opcode::JUMPN:
-      return os << "JUMPN";
+    case Opcode::B_TYPE:
+      return os << "BRANCH";
+    case Opcode::JAL:
+      return os << "JAL";
+    case Opcode::JALR:
+      return os << "JALR";
+    case Opcode::LUI:
+      return os << "LUI";
+    default:
+      return os << "UNKNOWN";
+  }
+}
+
+std::ostream& operator<<(std::ostream& os, const AluFunct& funct) {
+  switch (funct) {
+    case AluFunct::AND:
+      return os << "AND";
+    case AluFunct::OR:
+      return os << "OR";
+    case AluFunct::XOR:
+      return os << "XOR";
+    case AluFunct::SLL:
+      return os << "SLL";
+    case AluFunct::SRL:
+      return os << "SRL";
+    case AluFunct::SRA:
+      return os << "SRA";
+    case AluFunct::SLT:
+      return os << "SLT";
+    case AluFunct::ADD:
+      return os << "ADD";
+    case AluFunct::SUB:
+      return os << "SUB";
+    case AluFunct::ECALL:
+      return os << "ECALL";
+    default:
+      return os << "UNKNOWN";
+  }
+}
+
+std::ostream& operator<<(std::ostream& os, const BranchFunct& funct) {
+  switch (funct) {
+    case BranchFunct::BEQZ:
+      return os << "BEQZ";
+    case BranchFunct::BNEZ:
+      return os << "BNEZ";
+    case BranchFunct::BLTZ:
+      return os << "BLTZ";
+    case BranchFunct::BGEZ:
+      return os << "BGEZ";
     default:
       return os << "UNKNOWN";
   }
@@ -49,16 +79,24 @@ std::ostream& operator<<(std::ostream& os, const Opcode& opcode) {
 
 std::ostream& operator<<(std::ostream& os, const RegisterId& id) {
   switch (id) {
-    case RegisterId::A:
-      return os << "A";
-    case RegisterId::B:
-      return os << "B";
-    case RegisterId::C:
-      return os << "C";
-    case RegisterId::D:
-      return os << "D";
+    case RegisterId::x0:
+      return os << "x0";
+    case RegisterId::x1:
+      return os << "x1";
+    case RegisterId::x2:
+      return os << "x2";
+    case RegisterId::x3:
+      return os << "x3";
+    case RegisterId::x4:
+      return os << "x4";
+    case RegisterId::x5:
+      return os << "x5";
+    case RegisterId::x6:
+      return os << "x6";
+    case RegisterId::x7:
+      return os << "x7";
     default:
-      return os << "NONE";
+      return os << "UNKNOWN";
   }
 }
 
@@ -68,16 +106,10 @@ std::ostream& operator<<(std::ostream& os, const Instruction& ins) {
   {
     std::ostringstream oss;
     // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-    oss << "Raw: 0x" << std::hex << std::uppercase << std::setw(4)
-        << std::setfill('0') << ins.raw << " 0b" << std::dec
-        << std::bitset<16>(ins.raw);
+    oss << "Raw: ";
+    insert_hex(oss, ins.raw, 4, true);
+    oss << " 0b" << std::dec << std::bitset<16>(ins.raw);
     // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-    lines.push_back(oss.str());
-  }
-
-  {
-    std::ostringstream oss;
-    oss << "Addressing Mode: " << ins.mode;
     lines.push_back(oss.str());
   }
 
@@ -87,58 +119,77 @@ std::ostream& operator<<(std::ostream& os, const Instruction& ins) {
     lines.push_back(oss.str());
   }
 
-  switch (ins.mode) {
-    case AddressingMode::REGISTER: {
-      std::ostringstream oss;
-      oss << "Src1: " << ins.src;
-      lines.push_back(oss.str());
-      std::ostringstream oss2;
-      oss2 << "Src2: " << ins.src2;
-      lines.push_back(oss2.str());
-      std::ostringstream oss3;
-      oss3 << "Dest: " << ins.dest;
-      lines.push_back(oss3.str());
+  const auto append_reg =
+      [&lines](const std::string& label,
+               const std::variant<std::monostate, RegisterId>& reg) {
+        std::ostringstream oss;
+        oss << label;
+        if (const auto* value = std::get_if<RegisterId>(&reg)) {
+          oss << *value;
+        } else {
+          oss << "N/A";
+        }
+        lines.push_back(oss.str());
+      };
+
+  const auto append_funct =
+      [&lines](
+          const std::variant<std::monostate, AluFunct, BranchFunct>& funct) {
+        std::ostringstream oss;
+        oss << "Funct: ";
+        if (const auto* alu_funct = std::get_if<AluFunct>(&funct)) {
+          oss << *alu_funct;
+        } else if (const auto* branch_funct =
+                       std::get_if<BranchFunct>(&funct)) {
+          oss << *branch_funct;
+        } else {
+          oss << "N/A";
+        }
+        lines.push_back(oss.str());
+      };
+
+  const auto append_imm = [&lines](const std::string& label,
+                                   const uint16_t value) {
+    std::ostringstream oss;
+    oss << label << static_cast<int16_t>(value);
+    lines.push_back(oss.str());
+  };
+
+  switch (ins.opcode) {
+    case Opcode::R_TYPE:
+      append_funct(ins.funct);
+      append_reg("Rd: ", ins.dest);
+      append_reg("Rs1: ", ins.src1);
+      append_reg("Rs2: ", ins.src2);
       break;
-    }
-    case AddressingMode::IMMEDIATE: {
-      std::ostringstream oss;
-      oss << "Src: " << ins.src;
-      lines.push_back(oss.str());
-      std::ostringstream oss2;
-      oss2 << "Imm: " << static_cast<int>(ins.imm);
-      lines.push_back(oss2.str());
-      std::ostringstream oss3;
-      oss3 << "Dest: " << ins.dest;
-      lines.push_back(oss3.str());
+    case Opcode::I_TYPE:
+      append_funct(ins.funct);
+      append_reg("Rs1: ", ins.src1);
+      append_imm("Imm7: ", ins.imm);
       break;
-    }
-    case AddressingMode::RELATIVE: {
-      if (ins.opcode == Opcode::STORE) {
-        std::ostringstream oss;
-        oss << "Src: " << ins.src2;
-        lines.push_back(oss.str());
-      }
-      {
-        std::ostringstream oss;
-        oss << "Base: " << ins.src;
-        lines.push_back(oss.str());
-      }
-      if (ins.opcode == Opcode::LOAD) {
-        std::ostringstream oss;
-        oss << "Offset: " << Cpu::CalculateOffset(ins.imm, ins.opcode);
-        lines.push_back(oss.str());
-        std::ostringstream oss2;
-        oss2 << "Dest: " << ins.dest;
-        lines.push_back(oss2.str());
-      } else {
-        std::ostringstream oss;
-        oss << "Offset: " << Cpu::CalculateOffset(ins.imm, ins.opcode);
-        lines.push_back(oss.str());
-      }
+    case Opcode::L_TYPE:
+    case Opcode::JALR:
+      append_reg("Rd: ", ins.dest);
+      append_reg("Rs1: ", ins.src1);
+      append_imm("Imm7: ", ins.imm);
       break;
-    }
+    case Opcode::S_TYPE:
+      append_reg("Rs1: ", ins.src1);
+      append_reg("Rs2: ", ins.src2);
+      append_imm("Imm7: ", ins.imm);
+      break;
+    case Opcode::B_TYPE:
+      append_funct(ins.funct);
+      append_reg("Rs1: ", ins.src1);
+      append_imm("Imm8: ", ins.imm);
+      break;
+    case Opcode::JAL:
+    case Opcode::LUI:
+      append_reg("Rd: ", ins.dest);
+      append_imm("Imm10: ", ins.imm);
+      break;
     default:
-      lines.emplace_back("Other addressing mode");
+      break;
   }
 
   // Calculate the maximum line length for proper padding

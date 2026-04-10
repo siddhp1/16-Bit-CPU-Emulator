@@ -43,7 +43,7 @@ CPMAddPackage(
 
 project(
   "16-Bit-CPU-Emulator"
-  VERSION 1.0.0
+  VERSION 2.0.0
   DESCRIPTION "Emulator for a custom-designed 16-bit CPU"
   LANGUAGES CXX)
 

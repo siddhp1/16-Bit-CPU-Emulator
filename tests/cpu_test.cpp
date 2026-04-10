@@ -4,455 +4,306 @@
 #include <cstddef>
 #include <cstdint>
 #include <tuple>
-#include <utility>
-#include <vector>
+#include <variant>
 
 #include "emulator/instruction.hpp"
 #include "emulator/memory.hpp"
 #include "gtest/gtest.h"
 
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,hicpp-signed-bitwise)
 
-class CpuDecodeTest
-    : public ::testing::TestWithParam<
-          std::tuple<uint16_t,        // Raw instruction
-                     AddressingMode,  // Expected addressing mode
-                     Opcode,          // Expected opcode
-                     RegisterId,      // Expected src
-                     RegisterId,      // Expected src2
-                     RegisterId,      // Expected dest
-                     uint16_t>> {};   // Expected imm
+namespace {
 
-TEST_P(CpuDecodeTest, DecodeInstruction) {
-  const auto& [raw, expected_mode, expected_opcode, expected_src, expected_src2,
-               expected_dest, expected_imm] = GetParam();
-
-  const Cpu cpu{{0, 0, 0, 0}, raw, 0, 0, false};
-
-  const Instruction instruction = cpu.Decode();
-
-  EXPECT_EQ(instruction.mode, expected_mode);
-  EXPECT_EQ(instruction.opcode, expected_opcode);
-  EXPECT_EQ(instruction.src, expected_src);
-  EXPECT_EQ(instruction.src2, expected_src2);
-  EXPECT_EQ(instruction.dest, expected_dest);
-  EXPECT_EQ(instruction.imm, expected_imm);
-  EXPECT_EQ(instruction.raw, raw);
+uint16_t EncodeRType(AluFunct funct, RegisterId src2, RegisterId src1,
+                     RegisterId dest) {
+  return (static_cast<uint16_t>(funct) << 12U) |
+         (static_cast<uint16_t>(src2) << 9U) |
+         (static_cast<uint16_t>(src1) << 6U) |
+         (static_cast<uint16_t>(dest) << 3U) |
+         static_cast<uint16_t>(Opcode::R_TYPE);
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    ADD, CpuDecodeTest,
-    ::testing::Values(std::make_tuple(0b0000010011000001,
-                                      AddressingMode::IMMEDIATE, Opcode::ADD,
-                                      RegisterId::A, RegisterId::NONE,
-                                      RegisterId::D, 4),
-                      std::make_tuple(0b0000001001000000,
-                                      AddressingMode::REGISTER, Opcode::ADD,
-                                      RegisterId::A, RegisterId::B,
-                                      RegisterId::C, 0)));
+uint16_t EncodeIType(AluFunct funct, RegisterId src1, uint16_t imm7) {
+  return ((imm7 & 0x7FU) << 9U) | (static_cast<uint16_t>(funct) << 6U) |
+         (static_cast<uint16_t>(src1) << 3U) |
+         static_cast<uint16_t>(Opcode::I_TYPE);
+}
 
-INSTANTIATE_TEST_SUITE_P(
-    SUB, CpuDecodeTest,
-    ::testing::Values(std::make_tuple(0b0000010011000011,
-                                      AddressingMode::IMMEDIATE, Opcode::SUB,
-                                      RegisterId::A, RegisterId::NONE,
-                                      RegisterId::D, 4),
-                      std::make_tuple(0b0000001001000010,
-                                      AddressingMode::REGISTER, Opcode::SUB,
-                                      RegisterId::A, RegisterId::B,
-                                      RegisterId::C, 0)));
+uint16_t EncodeLType(Opcode opcode, RegisterId src1, RegisterId dest,
+                     uint16_t imm7) {
+  return ((imm7 & 0x7FU) << 9U) | (static_cast<uint16_t>(src1) << 6U) |
+         (static_cast<uint16_t>(dest) << 3U) | static_cast<uint16_t>(opcode);
+}
 
-INSTANTIATE_TEST_SUITE_P(
-    LOAD, CpuDecodeTest,
-    ::testing::Values(
-        std::make_tuple(0b0100001000000101, AddressingMode::IMMEDIATE,
-                        Opcode::LOAD, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::A, 66),
-        std::make_tuple(0b0000000100000100, AddressingMode::REGISTER,
-                        Opcode::LOAD, RegisterId::A, RegisterId::NONE,
-                        RegisterId::B, 0),
-        std::make_tuple(0b0100001010110101, AddressingMode::RELATIVE,
-                        Opcode::LOAD, RegisterId::D, RegisterId::NONE,
-                        RegisterId::C, 66),
-        std::make_tuple(0b0000100011110100, AddressingMode::NONE, Opcode::LOAD,
-                        RegisterId::NONE, RegisterId::NONE, RegisterId::NONE,
-                        8)));
+uint16_t EncodeSType(RegisterId src1, RegisterId src2, uint16_t imm7) {
+  return ((imm7 & 0x7FU) << 9U) | (static_cast<uint16_t>(src1) << 6U) |
+         (static_cast<uint16_t>(src2) << 3U) |
+         static_cast<uint16_t>(Opcode::S_TYPE);
+}
 
-INSTANTIATE_TEST_SUITE_P(
-    STORE, CpuDecodeTest,
-    ::testing::Values(
-        std::make_tuple(0b1100001000000111, AddressingMode::IMMEDIATE,
-                        Opcode::STORE, RegisterId::A, RegisterId::NONE,
-                        RegisterId::NONE, 194),
-        std::make_tuple(0b0000001000010110, AddressingMode::REGISTER,
-                        Opcode::STORE, RegisterId::B, RegisterId::NONE,
-                        RegisterId::C, 0),
-        std::make_tuple(0b1100001000110111, AddressingMode::RELATIVE,
-                        Opcode::STORE, RegisterId::D, RegisterId::A,
-                        RegisterId::NONE, 194),
-        std::make_tuple(0b0000001011010110, AddressingMode::NONE, Opcode::STORE,
-                        RegisterId::B, RegisterId::NONE, RegisterId::C, 0)));
+uint16_t EncodeBType(BranchFunct funct, RegisterId src1, uint16_t imm8) {
+  return ((imm8 & 0xFFU) << 8U) | (static_cast<uint16_t>(funct) << 6U) |
+         (static_cast<uint16_t>(src1) << 3U) |
+         static_cast<uint16_t>(Opcode::B_TYPE);
+}
 
-INSTANTIATE_TEST_SUITE_P(
-    JUMP, CpuDecodeTest,
-    ::testing::Values(
-        std::make_tuple(0b1111111100001001, AddressingMode::IMMEDIATE,
-                        Opcode::JUMP, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255),
-        std::make_tuple(0b0000000000011000, AddressingMode::REGISTER,
-                        Opcode::JUMP, RegisterId::B, RegisterId::NONE,
-                        RegisterId::NONE, 0),
-        std::make_tuple(0b0111111110011001, AddressingMode::RELATIVE,
-                        Opcode::JUMP, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255),
-        std::make_tuple(0b1111111100001000, AddressingMode::NONE, Opcode::JUMP,
-                        RegisterId::NONE, RegisterId::NONE, RegisterId::NONE,
-                        0)));
+uint16_t EncodeJType(Opcode opcode, RegisterId dest, uint16_t imm10) {
+  return ((imm10 & 0x3FFU) << 6U) | (static_cast<uint16_t>(dest) << 3U) |
+         static_cast<uint16_t>(opcode);
+}
 
-INSTANTIATE_TEST_SUITE_P(
-    JUMPZ, CpuDecodeTest,
-    ::testing::Values(
-        std::make_tuple(0b1111111100001011, AddressingMode::IMMEDIATE,
-                        Opcode::JUMPZ, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255),
-        std::make_tuple(0b0000000000011010, AddressingMode::REGISTER,
-                        Opcode::JUMPZ, RegisterId::B, RegisterId::NONE,
-                        RegisterId::NONE, 0),
-        std::make_tuple(0b0111111110011011, AddressingMode::RELATIVE,
-                        Opcode::JUMPZ, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255)));
+}  // namespace
 
-INSTANTIATE_TEST_SUITE_P(
-    JUMPNZ, CpuDecodeTest,
-    ::testing::Values(
-        std::make_tuple(0b1111111100001101, AddressingMode::IMMEDIATE,
-                        Opcode::JUMPNZ, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255),
-        std::make_tuple(0b0000000000011100, AddressingMode::REGISTER,
-                        Opcode::JUMPNZ, RegisterId::B, RegisterId::NONE,
-                        RegisterId::NONE, 0),
-        std::make_tuple(0b0111111110011101, AddressingMode::RELATIVE,
-                        Opcode::JUMPNZ, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255)));
-
-INSTANTIATE_TEST_SUITE_P(
-    JUMPN, CpuDecodeTest,
-    ::testing::Values(
-        std::make_tuple(0b1111111100001111, AddressingMode::IMMEDIATE,
-                        Opcode::JUMPN, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255),
-        std::make_tuple(0b0000000000011110, AddressingMode::REGISTER,
-                        Opcode::JUMPN, RegisterId::B, RegisterId::NONE,
-                        RegisterId::NONE, 0),
-        std::make_tuple(0b0111111110011111, AddressingMode::RELATIVE,
-                        Opcode::JUMPN, RegisterId::NONE, RegisterId::NONE,
-                        RegisterId::NONE, 255)));
-
-class CpuExecuteTest
-    : public ::testing::TestWithParam<std::tuple<
-          std::array<uint8_t, 4>,                         // Initial registers
-          uint8_t,                                        // Initial pc
-          uint8_t,                                        // Initial psw
-          std::vector<std::pair<uint8_t, uint8_t>>,       // Initial memory
-          Instruction,                                    // Instruction
-          std::array<uint8_t, 4>,                         // Expected registers
-          uint8_t,                                        // Expected pc
-          uint8_t,                                        // Expected psw
-          bool,                                           // Expected halted
-          std::vector<std::pair<uint8_t, uint8_t>>>> {};  // Expected memory
-
-TEST_P(CpuExecuteTest, ExecuteInstruction) {
-  const auto& [initial_registers, initial_pc, initial_psw, initial_memory,
-               instruction, expected_registers, expected_pc, expected_psw,
-               expected_halted, expected_memory] = GetParam();
-
-  Cpu cpu{initial_registers, 0, initial_pc, initial_psw, false};
-  Memory memory;
-
-  for (const auto& [addr, val] : initial_memory) {
-    memory.WriteByte(addr, val);
+TEST(CpuDecodeTest, DecodesAllOpcodeFormats) {
+  {
+    const uint16_t raw = EncodeRType(AluFunct::SUB, RegisterId::x3,
+                                     RegisterId::x2, RegisterId::x1);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::R_TYPE);
+    EXPECT_EQ(std::get<AluFunct>(instruction.funct), AluFunct::SUB);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src1), RegisterId::x2);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src2), RegisterId::x3);
+    EXPECT_EQ(std::get<RegisterId>(instruction.dest), RegisterId::x1);
   }
 
+  {
+    const uint16_t raw = EncodeIType(AluFunct::ADD, RegisterId::x4, 0x7FU);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::I_TYPE);
+    EXPECT_EQ(std::get<AluFunct>(instruction.funct), AluFunct::ADD);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src1), RegisterId::x4);
+    EXPECT_EQ(static_cast<int16_t>(instruction.imm), -1);
+  }
+
+  {
+    const uint16_t raw =
+        EncodeLType(Opcode::L_TYPE, RegisterId::x2, RegisterId::x5, 0x40);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::L_TYPE);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src1), RegisterId::x2);
+    EXPECT_EQ(std::get<RegisterId>(instruction.dest), RegisterId::x5);
+    EXPECT_EQ(static_cast<int16_t>(instruction.imm), -64);
+  }
+
+  {
+    const uint16_t raw = EncodeSType(RegisterId::x6, RegisterId::x1, 0x3F);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::S_TYPE);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src1), RegisterId::x6);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src2), RegisterId::x1);
+    EXPECT_EQ(instruction.imm, 63);
+  }
+
+  {
+    const uint16_t raw = EncodeBType(BranchFunct::BLTZ, RegisterId::x7, 0x80);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::B_TYPE);
+    EXPECT_EQ(std::get<BranchFunct>(instruction.funct), BranchFunct::BLTZ);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src1), RegisterId::x7);
+    EXPECT_EQ(static_cast<int16_t>(instruction.imm), -128);
+  }
+
+  {
+    const uint16_t raw = EncodeJType(Opcode::JAL, RegisterId::x3, 0x3FF);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::JAL);
+    EXPECT_EQ(std::get<RegisterId>(instruction.dest), RegisterId::x3);
+    EXPECT_EQ(static_cast<int16_t>(instruction.imm), -1);
+  }
+
+  {
+    const uint16_t raw =
+        EncodeLType(Opcode::JALR, RegisterId::x1, RegisterId::x0, 0x7E);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::JALR);
+    EXPECT_EQ(std::get<RegisterId>(instruction.src1), RegisterId::x1);
+    EXPECT_EQ(std::get<RegisterId>(instruction.dest), RegisterId::x0);
+    EXPECT_EQ(static_cast<int16_t>(instruction.imm), -2);
+  }
+
+  {
+    const uint16_t raw = EncodeJType(Opcode::LUI, RegisterId::x2, 0x155);
+    const Instruction instruction = Cpu{{}, raw, 0, false}.Decode();
+    EXPECT_EQ(instruction.opcode, Opcode::LUI);
+    EXPECT_EQ(std::get<RegisterId>(instruction.dest), RegisterId::x2);
+    EXPECT_EQ(instruction.imm, 0x155);
+  }
+}
+
+class CpuExecuteRTypeTest
+    : public ::testing::TestWithParam<
+          std::tuple<AluFunct, uint16_t, uint16_t, uint16_t>> {};
+
+TEST_P(CpuExecuteRTypeTest, ExecutesAllRTypeAluFunctions) {
+  const auto& [funct, lhs, rhs, expected] = GetParam();
+  std::array<uint16_t, 8> regs{};
+  regs[static_cast<std::size_t>(RegisterId::x1)] = lhs;
+  regs[static_cast<std::size_t>(RegisterId::x2)] = rhs;
+
+  Cpu cpu{regs, 0, 0, false};
+  Memory memory{};
+
+  const Instruction instruction{.opcode = Opcode::R_TYPE,
+                                .funct = funct,
+                                .src1 = RegisterId::x1,
+                                .src2 = RegisterId::x2,
+                                .dest = RegisterId::x3,
+                                .imm = 0,
+                                .raw = 0};
   cpu.Execute(instruction, memory);
 
-  for (std::size_t i = 0; i < 4; ++i) {
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-    EXPECT_EQ(cpu.GetRegister(static_cast<RegisterId>(i)),
-              expected_registers[i]);
-  }
-
-  for (const auto& [addr, val] : expected_memory) {
-    EXPECT_EQ(memory.ReadByte(addr), val);
-  }
-
-  EXPECT_EQ(cpu.GetPc(), expected_pc);
-  EXPECT_EQ(cpu.GetPsw(), expected_psw);
-  EXPECT_EQ(cpu.GetHalted(), expected_halted);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x3), expected);
 }
 
 INSTANTIATE_TEST_SUITE_P(
-    ADD, CpuExecuteTest,
-    ::testing::Values(
-        // ADD Immediate: A(5) + 10 = D(15)
-        std::make_tuple(std::array<uint8_t, 4>{5, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::ADD,
-                                    RegisterId::A, RegisterId::NONE,
-                                    RegisterId::D, 10, 0},
-                        std::array<uint8_t, 4>{5, 0, 0, 15}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // ADD Register: A(5) + B(10) = C(15)
-        std::make_tuple(std::array<uint8_t, 4>{5, 10, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::REGISTER, Opcode::ADD,
-                                    RegisterId::A, RegisterId::B, RegisterId::C,
-                                    0, 0},
-                        std::array<uint8_t, 4>{5, 10, 15, 0}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{})));
+    AllAluFuncts, CpuExecuteRTypeTest,
+    ::testing::Values(std::make_tuple(AluFunct::AND, 0x00F0, 0x0FF0, 0x00F0),
+                      std::make_tuple(AluFunct::OR, 0x00F0, 0x0F00, 0x0FF0),
+                      std::make_tuple(AluFunct::XOR, 0xAAAA, 0x0FF0, 0xA55A),
+                      std::make_tuple(AluFunct::SLL, 0x0001, 0x0004, 0x0010),
+                      std::make_tuple(AluFunct::SRL, 0x8000, 0x0001, 0x4000),
+                      std::make_tuple(AluFunct::SRA, 0x8000, 0x0001, 0xC000),
+                      std::make_tuple(AluFunct::SLT, 0xFFFF, 0x0000, 0x0001),
+                      std::make_tuple(AluFunct::ADD, 0x0002, 0x0003, 0x0005),
+                      std::make_tuple(AluFunct::SUB, 0x0002, 0x0003, 0xFFFF)));
+
+TEST(CpuExecuteTest, ITypeAndEcall) {
+  std::array<uint16_t, 8> regs{};
+  regs[static_cast<std::size_t>(RegisterId::x4)] = 10;
+
+  Cpu cpu{regs, 0, 0, false};
+  Memory memory{};
+
+  cpu.Execute(Instruction{.opcode = Opcode::I_TYPE,
+                          .funct = AluFunct::ADD,
+                          .src1 = RegisterId::x4,
+                          .src2 = std::monostate{},
+                          .dest = std::monostate{},
+                          .imm = static_cast<uint16_t>(-3),
+                          .raw = 0},
+              memory);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x4), 7);
+
+  cpu.Execute(Instruction{.opcode = Opcode::I_TYPE,
+                          .funct = AluFunct::ECALL,
+                          .src1 = RegisterId::x0,
+                          .src2 = std::monostate{},
+                          .dest = std::monostate{},
+                          .imm = 0,
+                          .raw = 0},
+              memory);
+  EXPECT_TRUE(cpu.GetHalted());
+}
+
+TEST(CpuExecuteTest, LoadStoreLuiJalAndJalr) {
+  std::array<uint16_t, 8> regs{};
+  regs[static_cast<std::size_t>(RegisterId::x1)] = 100;
+
+  Cpu cpu{regs, 0, 40, false};
+  Memory memory{};
+
+  memory.WriteWord(92, 0xBEEF);
+  cpu.Execute(Instruction{.opcode = Opcode::L_TYPE,
+                          .funct = std::monostate{},
+                          .src1 = RegisterId::x1,
+                          .src2 = std::monostate{},
+                          .dest = RegisterId::x2,
+                          .imm = static_cast<uint16_t>(-8),
+                          .raw = 0},
+              memory);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x2), 0xBEEF);
+
+  cpu.Execute(Instruction{.opcode = Opcode::S_TYPE,
+                          .funct = std::monostate{},
+                          .src1 = RegisterId::x1,
+                          .src2 = RegisterId::x2,
+                          .dest = std::monostate{},
+                          .imm = 6,
+                          .raw = 0},
+              memory);
+  EXPECT_EQ(memory.ReadWord(106), 0xBEEF);
+
+  cpu.Execute(Instruction{.opcode = Opcode::LUI,
+                          .funct = std::monostate{},
+                          .src1 = std::monostate{},
+                          .src2 = std::monostate{},
+                          .dest = RegisterId::x3,
+                          .imm = 0x0123,
+                          .raw = 0},
+              memory);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x3),
+            static_cast<uint16_t>(0x0123 << 6U));
+
+  cpu.Execute(Instruction{.opcode = Opcode::JAL,
+                          .funct = std::monostate{},
+                          .src1 = std::monostate{},
+                          .src2 = std::monostate{},
+                          .dest = RegisterId::x5,
+                          .imm = 4,
+                          .raw = 0},
+              memory);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x5), 40);
+  EXPECT_EQ(cpu.GetPc(), 44);
+
+  cpu.Execute(Instruction{.opcode = Opcode::JALR,
+                          .funct = std::monostate{},
+                          .src1 = RegisterId::x1,
+                          .src2 = std::monostate{},
+                          .dest = RegisterId::x6,
+                          .imm = 3,
+                          .raw = 0},
+              memory);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x6), 44);
+  EXPECT_EQ(cpu.GetPc(), 103);
+}
+
+class CpuExecuteBranchTest
+    : public ::testing::TestWithParam<std::tuple<BranchFunct, uint16_t, bool>> {
+};
+
+TEST_P(CpuExecuteBranchTest, ExecutesAllBranchFunctions) {
+  const auto& [funct, reg_value, should_branch] = GetParam();
+
+  std::array<uint16_t, 8> regs{};
+  regs[static_cast<std::size_t>(RegisterId::x2)] = reg_value;
+
+  Cpu cpu{regs, 0, 100, false};
+  Memory memory{};
+
+  cpu.Execute(Instruction{.opcode = Opcode::B_TYPE,
+                          .funct = funct,
+                          .src1 = RegisterId::x2,
+                          .src2 = std::monostate{},
+                          .dest = std::monostate{},
+                          .imm = 12,
+                          .raw = 0},
+              memory);
+
+  EXPECT_EQ(cpu.GetPc(), should_branch ? 112 : 100);
+}
 
 INSTANTIATE_TEST_SUITE_P(
-    SUB, CpuExecuteTest,
-    ::testing::Values(
-        // SUB Immediate: A(20) - 20 = D(0)
-        std::make_tuple(std::array<uint8_t, 4>{20, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::SUB,
-                                    RegisterId::A, RegisterId::NONE,
-                                    RegisterId::D, 20, 0},
-                        std::array<uint8_t, 4>{20, 0, 0, 0}, 0, 0b01, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // SUB Register: A(5) - B(20) = C(-15)
-        std::make_tuple(std::array<uint8_t, 4>{5, 20, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::REGISTER, Opcode::SUB,
-                                    RegisterId::A, RegisterId::B, RegisterId::C,
-                                    0, 0},
-                        std::array<uint8_t, 4>{5, 20, 0b11110001, 0}, 0, 0b10,
-                        false, std::vector<std::pair<uint8_t, uint8_t>>{})));
+    AllBranchFuncts, CpuExecuteBranchTest,
+    ::testing::Values(std::make_tuple(BranchFunct::BEQZ, 0, true),
+                      std::make_tuple(BranchFunct::BNEZ, 0, false),
+                      std::make_tuple(BranchFunct::BLTZ, 0xFFFF, true),
+                      std::make_tuple(BranchFunct::BGEZ, 0x0001, true)));
 
-INSTANTIATE_TEST_SUITE_P(
-    LOAD, CpuExecuteTest,
-    ::testing::Values(
-        // LOAD Immediate: Load value at addr 15 into A
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{15, 42}},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::LOAD,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::A, 15, 0},
-                        std::array<uint8_t, 4>{42, 0, 0, 0}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{15, 42}}),
-        // LOAD Register: Load B with value stored at addr in A
-        std::make_tuple(std::array<uint8_t, 4>{15, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{15, 42}},
-                        Instruction{AddressingMode::REGISTER, Opcode::LOAD,
-                                    RegisterId::A, RegisterId::NONE,
-                                    RegisterId::B, 0, 0},
-                        std::array<uint8_t, 4>{15, 42, 0, 0}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{15, 42}}),
-        // LOAD Relative: Load C with value from memory at addr(D+10)
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 5}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{15, 42}},
-                        Instruction{AddressingMode::RELATIVE, Opcode::LOAD,
-                                    RegisterId::D, RegisterId::NONE,
-                                    RegisterId::C, 10, 0},
-                        std::array<uint8_t, 4>{0, 0, 42, 5}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{15, 42}})));
-
-INSTANTIATE_TEST_SUITE_P(
-    STORE, CpuExecuteTest,
-    ::testing::Values(
-        // STORE Immediate: Store A(42) at address 100
-        std::make_tuple(std::array<uint8_t, 4>{42, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::STORE,
-                                    RegisterId::A, RegisterId::NONE,
-                                    RegisterId::NONE, 100, 0},
-                        std::array<uint8_t, 4>{42, 0, 0, 0}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{100, 42}}),
-        // STORE Register: Store B(42) at address in C(100)
-        std::make_tuple(std::array<uint8_t, 4>{0, 42, 100, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{100, 0}},
-                        Instruction{AddressingMode::REGISTER, Opcode::STORE,
-                                    RegisterId::B, RegisterId::NONE,
-                                    RegisterId::C, 0, 0},
-                        std::array<uint8_t, 4>{0, 42, 100, 0}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{100, 42}}),
-        // STORE Relative: Store A(42) at address D(90)+10=100
-        std::make_tuple(std::array<uint8_t, 4>{42, 0, 0, 90}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::RELATIVE, Opcode::STORE,
-                                    RegisterId::D, RegisterId::A,
-                                    RegisterId::NONE, 10, 0},
-                        std::array<uint8_t, 4>{42, 0, 0, 90}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{{100, 42}}),
-        // MOV: Copy B(42) to C
-        std::make_tuple(std::array<uint8_t, 4>{0, 42, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::NONE, Opcode::STORE,
-                                    RegisterId::B, RegisterId::NONE,
-                                    RegisterId::C, 0, 0},
-                        std::array<uint8_t, 4>{0, 42, 42, 0}, 0, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{})));
-
-INSTANTIATE_TEST_SUITE_P(
-    JUMP, CpuExecuteTest,
-    ::testing::Values(
-        // JUMP Immediate: Jump to address 42
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::JUMP,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 42, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // JUMP Register: Jump to address in B(42)
-        std::make_tuple(std::array<uint8_t, 4>{0, 42, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::REGISTER, Opcode::JUMP,
-                                    RegisterId::B, RegisterId::NONE,
-                                    RegisterId::NONE, 0, 0},
-                        std::array<uint8_t, 4>{0, 42, 0, 0}, 42, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // JUMP Relative: Jump to PC+10=10
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 5, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::RELATIVE, Opcode::JUMP,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 10, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 15, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // HALT: Halt the Cpu
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::NONE, Opcode::JUMP,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 0, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0, true,
-                        std::vector<std::pair<uint8_t, uint8_t>>{})));
-
-INSTANTIATE_TEST_SUITE_P(
-    JUMPZ, CpuExecuteTest,
-    ::testing::Values(
-        // JUMPZ Immediate when Z flag is set: Jump to 42
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b01,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::JUMPZ,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 42, 0b01, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // JUMPZ Immediate when Z flag is not set: Don't jump
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b00,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::JUMPZ,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b00, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{})));
-
-INSTANTIATE_TEST_SUITE_P(
-    JUMPNZ, CpuExecuteTest,
-    ::testing::Values(
-        // JUMPNZ Immediate when Z flag is not set: Jump to 42
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b00,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE,
-                                    Opcode::JUMPNZ,  // Instruction: JUMPNZ #42
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 42, 0, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // JUMPNZ Immediate when Z flag is set: Don't jump
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b01,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::JUMPNZ,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b01, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{})));
-
-INSTANTIATE_TEST_SUITE_P(
-    JUMPN, CpuExecuteTest,
-    ::testing::Values(
-        // JUMPN Immediate when N flag is set: Jump to 42
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b10,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::JUMPN,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 42, 0b10, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{}),
-        // JUMPN Immediate when N flag is not set: Don't jump
-        std::make_tuple(std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b01,
-                        std::vector<std::pair<uint8_t, uint8_t>>{},
-                        Instruction{AddressingMode::IMMEDIATE, Opcode::JUMPN,
-                                    RegisterId::NONE, RegisterId::NONE,
-                                    RegisterId::NONE, 42, 0},
-                        std::array<uint8_t, 4>{0, 0, 0, 0}, 0, 0b01, false,
-                        std::vector<std::pair<uint8_t, uint8_t>>{})));
-
-TEST(CpuFetchTest, FetchInstruction) {
+TEST(CpuFetchTest, FetchInstructionAndHaltsAtEndOfMemory) {
   Cpu cpu;
-  Memory memory;
+  Memory memory{};
 
-  memory.WriteByte(0, 0b01111111);
-  memory.WriteByte(1, 0b10011111);
-
+  memory.WriteByte(0, 0x7F);
+  memory.WriteByte(1, 0x9F);
   cpu.Fetch(memory);
 
-  EXPECT_EQ(cpu.GetIr(), 0b0111111110011111);
+  EXPECT_EQ(cpu.GetIr(), 0x9F7F);
   EXPECT_EQ(cpu.GetPc(), 2);
+  EXPECT_FALSE(cpu.GetHalted());
+
+  Cpu near_end_cpu{{}, 0, static_cast<uint16_t>(MEM_SIZE - 2), false};
+  near_end_cpu.Fetch(memory);
+  EXPECT_TRUE(near_end_cpu.GetHalted());
 }
 
-class CpuCalculateLoadStoreOffsetTest
-    : public ::testing::TestWithParam<Opcode> {};
-
-TEST_P(CpuCalculateLoadStoreOffsetTest, CalculatePositiveOffset) {
-  const uint16_t immediate = 0b01010101;
-  // NOLINTNEXTLINE(bugprone-narrowing-conversions,cppcoreguidelines-narrowing-conversions)
-  const int8_t offset = Cpu::CalculateOffset(immediate, GetParam());
-  EXPECT_EQ(offset, 85);
-}
-
-TEST_P(CpuCalculateLoadStoreOffsetTest, CalculateNegativeOffset) {
-  const uint16_t immediate = 0b11010101;
-  // NOLINTNEXTLINE(bugprone-narrowing-conversions,cppcoreguidelines-narrowing-conversions)
-  const int8_t offset = Cpu::CalculateOffset(immediate, GetParam());
-  EXPECT_EQ(offset, -43);
-}
-
-TEST_P(CpuCalculateLoadStoreOffsetTest, CalculateZeroOffset) {
-  const uint16_t immediate = 0b00000000;
-  // NOLINTNEXTLINE(bugprone-narrowing-conversions,cppcoreguidelines-narrowing-conversions)
-  const int8_t offset = Cpu::CalculateOffset(immediate, GetParam());
-  EXPECT_EQ(offset, 0);
-}
-
-INSTANTIATE_TEST_SUITE_P(LOADSTORE, CpuCalculateLoadStoreOffsetTest,
-                         ::testing::Values(Opcode::LOAD, Opcode::STORE));
-
-class CpuCalculateJumpOffsetTest : public ::testing::TestWithParam<Opcode> {};
-
-TEST_P(CpuCalculateJumpOffsetTest, CalculatePositiveOffset) {
-  const uint16_t immediate = 0b010000010;
-  const int16_t offset = Cpu::CalculateOffset(immediate, GetParam());
-  EXPECT_EQ(offset, 130);
-}
-
-TEST_P(CpuCalculateJumpOffsetTest, CalculateNegativeOffset) {
-  const uint16_t immediate = 0b100000110;
-  const int16_t offset = Cpu::CalculateOffset(immediate, GetParam());
-  EXPECT_EQ(offset, -250);
-}
-
-TEST_P(CpuCalculateJumpOffsetTest, CalculateZeroOffset) {
-  const uint16_t immediate = 0b000000000;
-  const int16_t offset = Cpu::CalculateOffset(immediate, GetParam());
-  EXPECT_EQ(offset, 0);
-}
-
-INSTANTIATE_TEST_SUITE_P(JUMP, CpuCalculateJumpOffsetTest,
-                         ::testing::Values(Opcode::JUMP, Opcode::JUMPZ,
-                                           Opcode::JUMPNZ, Opcode::JUMPN));
-
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,hicpp-signed-bitwise)

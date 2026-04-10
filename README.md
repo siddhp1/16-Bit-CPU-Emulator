@@ -2,57 +2,39 @@
 
 ![16-bit CPU Emulator](./16-bit-cpu-emulator.svg)
 
-Emulator for a custom-designed 16-bit CPU.
+Emulator for a custom-designed 16-bit CPU ISA.
 
-Built with C++23 and Clang, using a CMake cross-platform build system, clang-format for code formatting, and clang-tidy for static analysis and linting. Utilizes GTest for unit testing, cxxopts for the CLI, and spdlog for logging.
+Built with C++23. Utilizes GTest for unit testing, cxxopts for the CLI, and spdlog for logging.
 
 ## About
 
-This project implements a complete emulator for a custom-designed 16-bit CPU. The emulator supports configurable memory banks, multiple addressing modes (register, immediate, relative), and provides detailed instruction-level execution logging. It includes a sample countdown program that demonstrates the CPU's instruction set architecture.
+This project features a custom-designed 16-bit RISC ISA (~25 instructions), with defined opcode encodings, conditional/unconditional branching semantics, and a flat 64 KiB memory model capable of running 32,000+ instructions. It includes a C++ emulator built around a fetch-decode-execute pipeline with execution tracing and CPU state dumps, enabling users to write, run, and debug programs directly in raw machine code.
 
-For complete hardware and ISA specifications, see [Specification.pdf](./Specification.pdf).
+For the complete ISA specification, see [ISA_SPEC.pdf](./ISA_SPEC.pdf).
 
 ## Setup
 
 ### Prerequisites
 
-**Windows:**
-
-- Visual Studio 2022 with Clang 17+
-- CMake 3.21 or higher
-- Git
-
-**Unix-like (Linux/macOS):**
-
 - Clang 17+
-- CMake 3.21 or higher
-- Git
-- Build essentials (make, ninja, etc.)
+- CMake 3.21+
+- Ninja
 
-### Building from Source
+### Build
 
-1. **Clone the repository:**
+Windows:
 
-    ```bash
-    git clone https://github.com/siddhp1/16-Bit-CPU-Emulator.git
-    cd 16-Bit-CPU-Emulator
-    ```
+```bash
+cmake --preset windows-clang-release
+cmake --build --preset windows-clang-release
+```
 
-2. **Configure and build using CMake presets:**
+Unix-like (Linux/macOS):
 
-    **Windows:**
-
-    ```bash
-    cmake --preset windows-clang-release
-    cmake --build --preset windows-clang-release
-    ```
-
-    **Unix-like (Linux/macOS):**
-
-    ```bash
-    cmake --preset unixlike-clang-release
-    cmake --build --preset unixlike-clang-release
-    ```
+```bash
+cmake --preset unixlike-clang-release
+cmake --build --preset unixlike-clang-release
+```
 
 ## Usage
 
@@ -66,7 +48,6 @@ Options:
 
 ```text
   -f, --file [PATH]                         Set program file path
-  -b, --banks [NUMBER OF BANKS]             Configure number of memory banks (default: 1, range: 1-255)
   -c, --console-level [LOG LEVEL]           Configure console log level [debug, info, warn, error, off] (default: info)
   -l, --file-level [LOG LEVEL]              Configure file log level [debug, info, warn, error, off] (default: debug)
   --version                                 Print version information
@@ -75,13 +56,13 @@ Options:
 
 Examples:
 
-The following command runs the sample program with DEBUG logging to the console:
+The following command runs the sample program with info logging to the console:
 
 ```bash
-emulator -f sample_program.bin -c debug
+emulator -f sample_program.bin -c info
 ```
 
-For an explanation of the sample program, see [SAMPLE-PROGRAM.md](./SAMPLE-PROGRAM.md).
+For an explanation of the sample program, see [SAMPLE_PROGRAM.md](./SAMPLE_PROGRAM.md).
 
 ## License
 

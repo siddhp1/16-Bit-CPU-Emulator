@@ -1,4 +1,3 @@
-#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -41,13 +40,6 @@ int main(int argc, char* argv[]) {
                              "Emulator for a custom-designed 16-bit CPU");
     options.add_options()("f,file", "Path to the program file to execute",
                           cxxopts::value<std::string>())(
-        "b,banks",
-        "Number of memory banks (default: " +
-            std::to_string(Config::DEFAULT_NUM_BANKS) +
-            ", range: " + std::to_string(Config::MIN_BANKS) + "-" +
-            std::to_string(Config::MAX_BANKS) + ")",
-        cxxopts::value<uint8_t>()->default_value(
-            std::to_string(Config::DEFAULT_NUM_BANKS)))(
         "c,console-level", "Console log level [debug, info, warn, error, off]",
         cxxopts::value<std::string>()->default_value("info"))(
         "l,file-level", "File log level [debug, info, warn, error, off]",
@@ -106,18 +98,10 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-    try {
-      config.num_banks = parsed_options["banks"].as<uint8_t>();
-    } catch (const cxxopts::exceptions::exception& e) {
-      throw std::runtime_error(std::string("Error reading number of banks: ") +
-                               e.what());
-    }
-
     config.Validate();
 
     LOG_INFO("16-bit CPU emulator starting");
     LOG_INFO("Program file: {}", config.program_file_path);
-    LOG_INFO("Memory banks: {}", config.num_banks);
     LOG_INFO("Console log level: {}",
              spdlog::level::to_string_view(console_level));
     LOG_INFO("File log level: {}", spdlog::level::to_string_view(file_level));
