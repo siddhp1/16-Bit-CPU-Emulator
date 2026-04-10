@@ -1,10 +1,11 @@
 #include "emulator/config.hpp"
 
-#include <cstddef>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <system_error>
+
+#include "emulator/memory.hpp"
 
 void Config::ValidateProgramFile(const std::string& file_path) {
   std::error_code error_code;
@@ -49,12 +50,10 @@ void Config::ValidateProgramFile(const std::string& file_path) {
         std::make_error_code(std::errc::invalid_argument));
   }
 
-  constexpr std::size_t MAX_PROGRAM_SIZE = std::size_t{64} * 1024;  // 64KB
-  if (file_size > MAX_PROGRAM_SIZE) {
+  if (file_size > MEM_SIZE) {
     throw std::filesystem::filesystem_error(
         "Program file too large (" + std::to_string(file_size) +
-            " bytes, max: " + std::to_string(MAX_PROGRAM_SIZE) +
-            "): " + file_path,
+            " bytes, max: " + std::to_string(MEM_SIZE) + "): " + file_path,
         file_path, std::make_error_code(std::errc::file_too_large));
   }
 
@@ -77,10 +76,4 @@ void Config::Validate() const {
         "Invalid configuration: Program file path is empty.");
   }
   ValidateProgramFile(program_file_path);
-
-  if (num_banks < MIN_BANKS || num_banks > MAX_BANKS) {
-    throw std::runtime_error(
-        "Invalid configuration: Number of banks must be between " +
-        std::to_string(MIN_BANKS) + " and " + std::to_string(MAX_BANKS));
-  }
 }

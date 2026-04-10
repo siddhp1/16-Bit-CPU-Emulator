@@ -14,8 +14,7 @@ class Emulator {
   Config config;
 
  public:
-  explicit Emulator(const Config& config)
-      : config{config}, memory{config.num_banks} {}
+  explicit Emulator(const Config& config) : config{config}, memory{} {}
 
   void LoadProgram();
   void Run();
