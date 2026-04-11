@@ -202,7 +202,7 @@ void Cpu::Execute(const Instruction& ins, Memory& memory) noexcept {
       }
 
       if (execute_branch) {
-        pc = static_cast<uint16_t>(pc + ins.imm);
+        next_pc = static_cast<uint16_t>(pc + (ins.imm * 2));
       }
       break;
     }
@@ -212,8 +212,8 @@ void Cpu::Execute(const Instruction& ins, Memory& memory) noexcept {
         break;
       }
 
-      WriteRegister(*dest, pc);
-      pc = static_cast<uint16_t>(pc + ins.imm);
+      WriteRegister(*dest, next_pc);
+      next_pc = static_cast<uint16_t>(pc + (ins.imm * 2));
       break;
     }
     case Opcode::JALR: {
@@ -223,10 +223,8 @@ void Cpu::Execute(const Instruction& ins, Memory& memory) noexcept {
         break;
       }
 
-      const uint16_t next_pc = pc;
-      pc = static_cast<uint16_t>(ReadRegister(*src1) + ins.imm);
-
       WriteRegister(*dest, next_pc);
+      next_pc = static_cast<uint16_t>(ReadRegister(*src1) + ins.imm);
       break;
     }
     case Opcode::LUI: {
@@ -239,15 +237,15 @@ void Cpu::Execute(const Instruction& ins, Memory& memory) noexcept {
       break;
     }
   }
+  pc = next_pc;
 }
 
 void Cpu::Fetch(const Memory& memory) noexcept {
-  const uint8_t low = memory.ReadByte(pc++);
-  const uint8_t high = memory.ReadByte(pc++);
-  ir = (high << 8U) | low;
+  ir = memory.ReadWord(pc);
+  next_pc = pc + 2;
 
   // Prevent loop-around
-  if (pc == 0) {
+  if (next_pc == 0) {
     halted = true;
     return;
   }
