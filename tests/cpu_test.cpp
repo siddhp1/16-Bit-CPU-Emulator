@@ -195,7 +195,7 @@ TEST(CpuExecuteTest, ITypeAndEcall) {
   EXPECT_TRUE(cpu.GetHalted());
 }
 
-TEST(CpuExecuteTest, LoadStoreLuiJalAndJalr) {
+TEST(CpuExecuteTest, LoadStoreLui) {
   std::array<uint16_t, 8> regs{};
   regs[static_cast<std::size_t>(RegisterId::x1)] = 100;
 
@@ -233,6 +233,14 @@ TEST(CpuExecuteTest, LoadStoreLuiJalAndJalr) {
               memory);
   EXPECT_EQ(cpu.GetRegister(RegisterId::x3),
             static_cast<uint16_t>(0x0123 << 6U));
+}
+
+TEST(CpuExecuteTest, Jal) {
+  std::array<uint16_t, 8> regs{};
+  regs[static_cast<std::size_t>(RegisterId::x1)] = 100;
+
+  Cpu cpu{regs, 0, 40, false};
+  Memory memory{};
 
   cpu.Execute(Instruction{.opcode = Opcode::JAL,
                           .funct = std::monostate{},
@@ -242,8 +250,16 @@ TEST(CpuExecuteTest, LoadStoreLuiJalAndJalr) {
                           .imm = 4,
                           .raw = 0},
               memory);
-  EXPECT_EQ(cpu.GetRegister(RegisterId::x5), 40);
-  EXPECT_EQ(cpu.GetPc(), 44);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x5), 42);
+  EXPECT_EQ(cpu.GetPc(), 48);
+}
+
+TEST(CpuExecuteTest, Jalr) {
+  std::array<uint16_t, 8> regs{};
+  regs[static_cast<std::size_t>(RegisterId::x1)] = 100;
+
+  Cpu cpu{regs, 0, 40, false};
+  Memory memory{};
 
   cpu.Execute(Instruction{.opcode = Opcode::JALR,
                           .funct = std::monostate{},
@@ -253,7 +269,7 @@ TEST(CpuExecuteTest, LoadStoreLuiJalAndJalr) {
                           .imm = 3,
                           .raw = 0},
               memory);
-  EXPECT_EQ(cpu.GetRegister(RegisterId::x6), 44);
+  EXPECT_EQ(cpu.GetRegister(RegisterId::x6), 42);
   EXPECT_EQ(cpu.GetPc(), 103);
 }
 
@@ -279,7 +295,7 @@ TEST_P(CpuExecuteBranchTest, ExecutesAllBranchFunctions) {
                           .raw = 0},
               memory);
 
-  EXPECT_EQ(cpu.GetPc(), should_branch ? 112 : 100);
+  EXPECT_EQ(cpu.GetPc(), should_branch ? 124 : 102);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -298,7 +314,7 @@ TEST(CpuFetchTest, FetchInstructionAndHaltsAtEndOfMemory) {
   cpu.Fetch(memory);
 
   EXPECT_EQ(cpu.GetIr(), 0x9F7F);
-  EXPECT_EQ(cpu.GetPc(), 2);
+  EXPECT_EQ(cpu.GetPc(), 0);
   EXPECT_FALSE(cpu.GetHalted());
 
   Cpu near_end_cpu{{}, 0, static_cast<uint16_t>(MEM_SIZE - 2), false};

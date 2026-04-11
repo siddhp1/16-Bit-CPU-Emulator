@@ -14,15 +14,16 @@ class Cpu {
   bool halted;
   uint16_t ir;  // 16-bit instruction register
   uint16_t pc;  // 16-bit program counter
+  uint16_t next_pc;
 
   [[nodiscard]] uint16_t ReadRegister(const RegisterId id) const noexcept;
   void WriteRegister(const RegisterId id, const uint16_t value) noexcept;
 
  public:
-  Cpu() : gpr{}, ir{0}, pc{0}, halted{false} {}
+  Cpu() : gpr{}, ir{0}, pc{0}, next_pc{0}, halted{false} {}
   // State constructor for unit testing
   Cpu(std::array<uint16_t, 8> gpr, uint16_t ir, uint16_t pc, bool halted)
-      : gpr{gpr}, ir{ir}, pc{pc}, halted{halted} {}
+      : gpr{gpr}, ir{ir}, pc{pc}, next_pc{static_cast<uint16_t>(pc + 2U)}, halted{halted} {}
 
   [[nodiscard]] Instruction Decode() const noexcept;
   void Execute(const Instruction& ins, Memory& memory) noexcept;
